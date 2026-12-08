@@ -22,6 +22,49 @@ int is_transpose(int M, int N, int A[N][M], int B[M][N]);
 char transpose_submit_desc[] = "Transpose submission";
 void transpose_submit(int M, int N, int A[N][M], int B[M][N])
 {
+    int values[8];
+    if ((N == 32 && M == 32) || (N == 64 && M == 64)) {
+        for (int row = 0; row < N; row += 8) {
+            for (int col = 0; col < M; col += 8) {
+                for (int i = 0; i < (N == 32 ? 8 : 4); ++i) {
+                    for (int j = 0; j < 8; ++j)
+                        values[j] = A[row+i][col+j];
+                    for (int j = 0; j < 4; ++j) {
+                        B[col+j][row+i] = values[j];
+                        if (N == 32)
+                            B[col+j+4][row+i] = values[j+4];
+                        else
+                            B[col+j][row+i+4] = values[j+4];
+                    }
+                }
+                if (N == 64) {
+                    /* Exchange the staged upper-right quadrant for the lower-left. */
+                    for (int j = 0; j < 4; ++j) {
+                        for (int i = 0; i < 4; ++i)
+                            values[i] = A[row+4+i][col+j];
+                        for (int i = 0; i < 4; ++i)
+                            values[i+4] = B[col+j][row+4+i];
+                        for (int i = 0; i < 4; ++i)
+                            B[col+j][row+4+i] = values[i];
+                        for (int i = 0; i < 4; ++i)
+                            B[col+j+4][row+i] = values[i+4];
+                    }
+                    for (int i = 4; i < 8; ++i) {
+                        for (int j = 0; j < 4; ++j)
+                            values[j] = A[row+i][col+4+j];
+                        for (int j = 0; j < 4; ++j)
+                            B[col+4+j][row+i] = values[j];
+                    }
+                }
+            }
+        }
+        return;
+    }
+    for (int row = 0; row < N; row += 16)
+        for (int col = 0; col < M; col += 16)
+            for (int i = row; i < N && i < row+16; ++i)
+                for (int j = col; j < M && j < col+16; ++j)
+                    B[j][i] = A[i][j];
 }
 
 /*
